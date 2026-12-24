@@ -15,6 +15,7 @@
 #include "esp_log.h"
 #include "lvgl.h"
 #include "bsp/esp32_p4_wifi6_touch_lcd_xc.h"
+#include "bt_link.h"
 
 static const char *TAG = "carui";
 
@@ -57,7 +58,8 @@ static int s_cur;
 static lv_obj_t *s_time_lbl, *s_rpm_arc_home, *s_info_lbl, *s_dist_home, *s_dist_nav, *s_eta_lbl;
 static lv_obj_t *s_rpm_arc, *s_rpm_lbl, *s_temp_lbl, *s_pedal_lbl;
 static lv_obj_t *s_prog_arc, *s_play_icon, *s_play_icon_home;
-static bool s_playing = true;
+static bool s_playing = false;
+static lv_obj_t *s_title_home, *s_title_lbl, *s_artist_lbl, *s_bt_lbl;
 
 /* ---------------- helpers ---------------- */
 static lv_obj_t *mk_page(void)
@@ -165,24 +167,29 @@ static void show_page(int idx)
     }
 }
 
-static lv_point_t s_press;
-
-static void press_cb(lv_event_t *e)
+/* Deslize: le o toque diretamente do dispositivo de entrada (nao depende dos objetos) */
+static void swipe_poll(lv_timer_t *t)
 {
-    lv_indev_t *i = lv_indev_active();
-    if (i) lv_indev_get_point(i, &s_press);
-}
-
-static void release_cb(lv_event_t *e)
-{
-    lv_indev_t *i = lv_indev_active();
-    if (!i) return;
+    (void)t;
+    static bool down;
+    static lv_point_t start, last;
+    lv_indev_t *in = NULL;
+    while ((in = lv_indev_get_next(in)) != NULL) {
+        if (lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER) break;
+    }
+    if (!in) return;
     lv_point_t p;
-    lv_indev_get_point(i, &p);
-    int dx = p.x - s_press.x;
-    int dy = p.y - s_press.y;
-    if (abs(dx) > 90 && abs(dx) > abs(dy) * 3 / 2) {
-        show_page(dx < 0 ? s_cur + 1 : s_cur - 1);
+    lv_indev_get_point(in, &p);
+    bool pr = (lv_indev_get_state(in) == LV_INDEV_STATE_PRESSED);
+    if (pr && !down) { start = p; down = true; }
+    if (pr) last = p;
+    if (!pr && down) {
+        down = false;
+        int dx = last.x - start.x, dy = last.y - start.y;
+        ESP_LOGI(TAG, "toque dx=%d dy=%d", dx, dy);
+        if (abs(dx) > 80 && abs(dx) > abs(dy) * 3 / 2) {
+            show_page(dx < 0 ? s_cur + 1 : s_cur - 1);
+        }
     }
 }
 
@@ -202,13 +209,16 @@ static void make_swipeable(lv_obj_t *o)
 static void hex_cb(lv_event_t *e)
 {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
-    if (id == 2 || id == 4) { /* play / pausa (ecra musica ou inicio) */
+    if (id == 2 || id == 4) { /* play / pausa */
         s_playing = !s_playing;
         const char *sym = s_playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY;
         lv_label_set_text(s_play_icon, sym);
         lv_label_set_text(s_play_icon_home, sym);
-    } else if (id == 1 || id == 3) { /* anterior / seguinte: volta ao inicio da faixa */
-        lv_arc_set_value(s_prog_arc, 0);
+        bt_link_cmd(s_playing ? 1 : 2);
+    } else if (id == 3) {
+        bt_link_cmd(3);
+    } else if (id == 1) {
+        bt_link_cmd(4);
     }
 }
 
@@ -259,8 +269,10 @@ static void build_home(lv_obj_t *p)
 
     /* musica */
     mk_pill(p, 180, 566, 400, 88, LV_OPA_80, false);
-    mk_label_left(p, "Blinding Lights", &lv_font_montserrat_26, C_TEXT, 216, 610);
-    s_play_icon_home = mk_hex(p, &hex68_dsc, 600, 610, LV_SYMBOL_PAUSE, C_GOLD, &lv_font_montserrat_32, 4);
+    s_title_home = mk_label_left(p, "Sem telemovel", &lv_font_montserrat_26, C_TEXT, 216, 610);
+    lv_obj_set_width(s_title_home, 330);
+    lv_label_set_long_mode(s_title_home, LV_LABEL_LONG_DOT);
+    s_play_icon_home = mk_hex(p, &hex68_dsc, 600, 610, LV_SYMBOL_PLAY, C_GOLD, &lv_font_montserrat_32, 4);
 
     s_info_lbl = mk_label(p, "82 C  |  2150 rpm", &lv_font_montserrat_22, C_DIM, 400, 724);
 }
@@ -298,7 +310,7 @@ static void build_music(lv_obj_t *p)
     lv_obj_set_style_arc_opa(ring, LV_OPA_60, LV_PART_MAIN);
     lv_obj_set_style_arc_color(ring, C_BLUE, LV_PART_INDICATOR);
     lv_arc_set_range(ring, 0, 100);
-    lv_arc_set_value(ring, 25);
+    lv_arc_set_value(ring, 0);
     s_prog_arc = ring;
 
     lv_obj_t *cover = lv_obj_create(p);
@@ -317,11 +329,18 @@ static void build_music(lv_obj_t *p)
     lv_obj_set_style_text_color(note, C_DIM, 0);
     lv_obj_center(note);
 
-    mk_label(p, "Blinding Lights", &lv_font_montserrat_32, lv_color_white(), 400, 454);
-    mk_label(p, "The Weeknd", &lv_font_montserrat_22, C_DIM, 400, 508);
+    s_title_lbl = mk_label(p, "Sem telemovel", &lv_font_montserrat_32, lv_color_white(), 400, 454);
+    lv_obj_set_width(s_title_lbl, 520);
+    lv_obj_set_style_text_align(s_title_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_title_lbl, LV_LABEL_LONG_DOT);
+    s_artist_lbl = mk_label(p, "Bluetooth: BMW E39", &lv_font_montserrat_22, C_DIM, 400, 508);
+    lv_obj_set_width(s_artist_lbl, 520);
+    lv_obj_set_style_text_align(s_artist_lbl, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_artist_lbl, LV_LABEL_LONG_DOT);
+    s_bt_lbl = mk_label(p, "BT: a ligar...", &lv_font_montserrat_16, C_DIM, 400, 536);
 
     mk_hex(p, &hex68_dsc, 224, 636, LV_SYMBOL_PREV, C_TEXT, &lv_font_montserrat_32, 1);
-    s_play_icon = mk_hex(p, &hex84_dsc, 400, 636, LV_SYMBOL_PAUSE, C_GOLD, &lv_font_montserrat_40, 2);
+    s_play_icon = mk_hex(p, &hex84_dsc, 400, 636, LV_SYMBOL_PLAY, C_GOLD, &lv_font_montserrat_40, 2);
     mk_hex(p, &hex68_dsc, 576, 636, LV_SYMBOL_NEXT, C_TEXT, &lv_font_montserrat_32, 3);
 }
 
@@ -387,9 +406,40 @@ static void sim_cb(lv_timer_t *t)
     lv_label_set_text(s_dist_nav, b);
     snprintf(b, sizeof(b), "21:%02d", (secs / 60) % 60);
     lv_label_set_text(s_time_lbl, b);
-    if (s_playing && (tick % 10) == 0) {
-        int v = lv_arc_get_value(s_prog_arc) + 1;
-        lv_arc_set_value(s_prog_arc, v > 100 ? 0 : v);
+
+    /* musica real vinda do ESP32 Bluetooth */
+    static uint32_t last_rev = 0xFFFFFFFF, last_prev = 0xFFFFFFFF;
+    static int last_state = -1;
+    bt_info_t bi;
+    bt_link_get(&bi);
+    int state = !bi.link_ok ? 0 : (!bi.conn ? 1 : 2);
+    if (bi.rev != last_rev || state != last_state) {
+        const char *t = bi.title, *a = bi.artist;
+        if (state == 0) { t = "Sem ESP32 BT"; a = "ver cabo UART"; }
+        else if (state == 1) { t = "Liga o telemovel"; a = "Bluetooth: BMW E39"; }
+        else if (!t[0]) { t = "Telemovel ligado"; a = "Abre o Spotify"; }
+        lv_label_set_text(s_title_home, t);
+        lv_label_set_text(s_title_lbl, t);
+        lv_label_set_text(s_artist_lbl, a);
+        last_rev = bi.rev;
+    }
+    if (state != last_state) {
+        lv_label_set_text(s_bt_lbl, state == 0 ? "BT: sem ligacao ao modulo" :
+                                    state == 1 ? "BT: a espera do telemovel" : "BT: ligado");
+        last_state = state;
+    }
+    if (bi.play_rev != last_prev) {
+        s_playing = (bi.play == 1);
+        const char *sym = s_playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY;
+        lv_label_set_text(s_play_icon, sym);
+        lv_label_set_text(s_play_icon_home, sym);
+        last_prev = bi.play_rev;
+    }
+    if (bi.len_ms > 0) {
+        int pc = (int)((uint64_t)bi.pos_ms * 100 / bi.len_ms);
+        lv_arc_set_value(s_prog_arc, pc > 100 ? 100 : pc);
+    } else {
+        lv_arc_set_value(s_prog_arc, 0);
     }
 }
 
@@ -409,8 +459,6 @@ void app_main(void)
 
     for (int i = 0; i < NPAGES; i++) {
         s_page[i] = mk_page();
-        lv_obj_add_event_cb(s_page[i], press_cb, LV_EVENT_PRESSED, NULL);
-        lv_obj_add_event_cb(s_page[i], release_cb, LV_EVENT_RELEASED, NULL);
     }
     build_home(s_page[0]);
     build_nav(s_page[1]);
@@ -420,6 +468,8 @@ void app_main(void)
     show_page(0);
 
     lv_timer_create(sim_cb, 100, NULL);
+    lv_timer_create(swipe_poll, 15, NULL);
     bsp_display_unlock();
+    bt_link_start();
     ESP_LOGI(TAG, "interface pronta");
 }

@@ -1,7 +1,7 @@
 idf_component_register(
-    SRCS main.c
+    SRCS main.c bt_link.c
     INCLUDE_DIRS .
-    PRIV_REQUIRES nvs_flash esp_timer)
+    PRIV_REQUIRES nvs_flash esp_timer esp_driver_uart esp_ringbuf)
 
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error=cpp -Wno-deprecated-declarations)
 
