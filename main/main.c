@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <math.h>
+#include <stdlib.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -164,11 +165,38 @@ static void show_page(int idx)
     }
 }
 
-static void gesture_cb(lv_event_t *e)
+static lv_point_t s_press;
+
+static void press_cb(lv_event_t *e)
 {
-    lv_dir_t d = lv_indev_get_gesture_dir(lv_indev_active());
-    if (d == LV_DIR_LEFT) show_page(s_cur + 1);
-    else if (d == LV_DIR_RIGHT) show_page(s_cur - 1);
+    lv_indev_t *i = lv_indev_active();
+    if (i) lv_indev_get_point(i, &s_press);
+}
+
+static void release_cb(lv_event_t *e)
+{
+    lv_indev_t *i = lv_indev_active();
+    if (!i) return;
+    lv_point_t p;
+    lv_indev_get_point(i, &p);
+    int dx = p.x - s_press.x;
+    int dy = p.y - s_press.y;
+    if (abs(dx) > 90 && abs(dx) > abs(dy) * 3 / 2) {
+        show_page(dx < 0 ? s_cur + 1 : s_cur - 1);
+    }
+}
+
+/* tira o "clicavel" a tudo menos aos botoes em favo, para o deslize chegar ao ecra */
+static void make_swipeable(lv_obj_t *o)
+{
+    uint32_t n = lv_obj_get_child_count(o);
+    for (uint32_t k = 0; k < n; k++) {
+        lv_obj_t *c = lv_obj_get_child(o, k);
+        if (lv_obj_get_event_count(c) == 0) {
+            lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+        }
+        make_swipeable(c);
+    }
 }
 
 static void hex_cb(lv_event_t *e)
@@ -381,12 +409,14 @@ void app_main(void)
 
     for (int i = 0; i < NPAGES; i++) {
         s_page[i] = mk_page();
-        lv_obj_add_event_cb(s_page[i], gesture_cb, LV_EVENT_GESTURE, NULL);
+        lv_obj_add_event_cb(s_page[i], press_cb, LV_EVENT_PRESSED, NULL);
+        lv_obj_add_event_cb(s_page[i], release_cb, LV_EVENT_RELEASED, NULL);
     }
     build_home(s_page[0]);
     build_nav(s_page[1]);
     build_music(s_page[2]);
     build_engine(s_page[3]);
+    for (int i = 0; i < NPAGES; i++) make_swipeable(s_page[i]);
     show_page(0);
 
     lv_timer_create(sim_cb, 100, NULL);
