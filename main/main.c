@@ -329,15 +329,15 @@ static void build_music(lv_obj_t *p)
     lv_obj_set_style_text_color(note, C_DIM, 0);
     lv_obj_center(note);
 
-    s_title_lbl = mk_label(p, "Sem telemovel", &lv_font_montserrat_32, lv_color_white(), 400, 454);
+    s_title_lbl = mk_label(p, "Sem telemovel", &lv_font_montserrat_32, lv_color_white(), 400, 430);
     lv_obj_set_width(s_title_lbl, 520);
     lv_obj_set_style_text_align(s_title_lbl, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(s_title_lbl, LV_LABEL_LONG_DOT);
-    s_artist_lbl = mk_label(p, "Bluetooth: BMW E39", &lv_font_montserrat_22, C_DIM, 400, 508);
+    s_artist_lbl = mk_label(p, "Bluetooth: BMW E39", &lv_font_montserrat_22, C_DIM, 400, 476);
     lv_obj_set_width(s_artist_lbl, 520);
     lv_obj_set_style_text_align(s_artist_lbl, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(s_artist_lbl, LV_LABEL_LONG_DOT);
-    s_bt_lbl = mk_label(p, "BT: a ligar...", &lv_font_montserrat_16, C_DIM, 400, 536);
+    s_bt_lbl = mk_label(p, "BT: a ligar...", &lv_font_montserrat_16, C_DIM, 400, 508);
 
     mk_hex(p, &hex68_dsc, 224, 636, LV_SYMBOL_PREV, C_TEXT, &lv_font_montserrat_32, 1);
     s_play_icon = mk_hex(p, &hex84_dsc, 400, 636, LV_SYMBOL_PLAY, C_GOLD, &lv_font_montserrat_40, 2);

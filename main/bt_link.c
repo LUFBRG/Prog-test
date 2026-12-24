@@ -14,8 +14,8 @@
 #include "btproto.h"
 
 #define LINK_UART   UART_NUM_1
-#define LINK_TX_PIN 47   /* P4 TX -> ESP32 RX (GPIO16) */
-#define LINK_RX_PIN 48   /* P4 RX <- ESP32 TX (GPIO17) */
+#define LINK_TX_PIN 47   /* P4 TX -> ESP32 RX2 (GPIO16) */
+#define LINK_RX_PIN 52   /* P4 RX <- ESP32 TX2 (GPIO17). Se ligares a linha de baixo do conector: TX=46, RX=31 */
 #define VOLUME      60
 
 static const char *TAG = "bt_link";

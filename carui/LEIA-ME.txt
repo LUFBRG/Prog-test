@@ -1,7 +1,0 @@
-INTERFACE DO CARRO (demo com valores simulados)
-
-1. Cria um repositorio NOVO no GitHub.
-2. Carrega o CONTEUDO desta pasta (nao a pasta em si). Inclui a pasta "main" (com "assets" la dentro).
-3. Cria o ficheiro .github/workflows/build.yml (Add file > Create new file) e cola o conteudo do build.yml.
-4. Separador Actions: espera o visto verde. Descarrega firmware-rev1_3 (o teu chip e v1.0).
-5. Grava carui-rev1_3.bin no endereco 0x0 (marca o visto no ficheiro!).
