@@ -222,7 +222,7 @@ void bt_link_start(void)
     ESP_ERROR_CHECK(uart_param_config(LINK_UART, &uc));
     ESP_ERROR_CHECK(uart_set_pin(LINK_UART, LINK_TX_PIN, LINK_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
     /* TESTE: o mesmo sinal TX sai tambem por varios pinos do conector, para apanhar o fio onde quer que esteja */
-    static const int extra_tx[] = { 46, 48, 31, 30, 32, 51, 50, 49 };
+    static const int extra_tx[] = { 37, 46, 48, 31, 30, 32, 51, 50, 49 };
     for (unsigned i = 0; i < sizeof(extra_tx) / sizeof(extra_tx[0]); i++) {
         gpio_reset_pin(extra_tx[i]);
         gpio_set_direction(extra_tx[i], GPIO_MODE_OUTPUT);
