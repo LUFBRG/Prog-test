@@ -6,9 +6,6 @@
 #include "freertos/semphr.h"
 #include "freertos/ringbuf.h"
 #include "driver/uart.h"
-#include "driver/gpio.h"
-#include "soc/uart_periph.h"
-#include "esp_rom_gpio.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "bsp/esp32_p4_wifi6_touch_lcd_xc.h"
@@ -17,7 +14,7 @@
 #include "btproto.h"
 
 #define LINK_UART   UART_NUM_1
-#define LINK_TX_PIN 47   /* P4 TX -> ESP32 RX2 (GPIO16) */
+#define LINK_TX_PIN 37   /* pino TXD do conector -> ESP32 RX2 (GPIO16) */
 #define LINK_RX_PIN 52   /* P4 RX <- ESP32 TX2 (GPIO17) */
 #define VOLUME      60
 
@@ -84,6 +81,14 @@ static void handle_frame(uint8_t type, const uint8_t *p, uint16_t len)
             uint32_t r = p[2] | (p[3] << 8) | (p[4] << 16) | ((uint32_t)p[5] << 24);
             if (r >= 8000 && r <= 96000) s_rate = r;
             if (p[6] == 1 || p[6] == 2) s_ch = p[6];
+            xSemaphoreGive(s_mtx);
+        }
+        break;
+    case BT_T_CALL:
+        if (len >= 2) {
+            xSemaphoreTake(s_mtx, portMAX_DELAY);
+            s_info.call = p[0];
+            to_ascii(p + 2, len - 2, s_info.number, sizeof(s_info.number));
             xSemaphoreGive(s_mtx);
         }
         break;
@@ -184,15 +189,6 @@ static void audio_task(void *arg)
     }
 }
 
-void bt_link_cmd(uint8_t cmd);
-static void test_task(void *a)
-{
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(500));
-        bt_link_cmd(0);   /* comando 0 = so teste, o ESP32 ignora */
-    }
-}
-
 /* ---------------- API ---------------- */
 void bt_link_cmd(uint8_t cmd)
 {
@@ -221,14 +217,6 @@ void bt_link_start(void)
     ESP_ERROR_CHECK(uart_driver_install(LINK_UART, 16384, 512, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_param_config(LINK_UART, &uc));
     ESP_ERROR_CHECK(uart_set_pin(LINK_UART, LINK_TX_PIN, LINK_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
-    /* TESTE: o mesmo sinal TX sai tambem por varios pinos do conector, para apanhar o fio onde quer que esteja */
-    static const int extra_tx[] = { 37, 46, 48, 31, 30, 32, 51, 50, 49 };
-    for (unsigned i = 0; i < sizeof(extra_tx) / sizeof(extra_tx[0]); i++) {
-        gpio_reset_pin(extra_tx[i]);
-        gpio_set_direction(extra_tx[i], GPIO_MODE_OUTPUT);
-        esp_rom_gpio_connect_out_signal(extra_tx[i], uart_periph_signal[LINK_UART].pins[SOC_UART_TX_PIN_IDX].signal, false, false);
-    }
-    xTaskCreate(test_task, "bt_test", 2048, NULL, 5, NULL);
     xTaskCreate(rx_task, "bt_rx", 6144, NULL, 12, NULL);
     xTaskCreate(audio_task, "bt_audio", 6144, NULL, 11, NULL);
     ESP_LOGI(TAG, "ligacao BT iniciada (UART%d TX=%d RX=%d)", LINK_UART, LINK_TX_PIN, LINK_RX_PIN);

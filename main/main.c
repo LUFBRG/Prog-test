@@ -123,6 +123,64 @@ static lv_obj_t *mk_pill(lv_obj_t *parent, int x, int y, int w, int h, int opa, 
 
 static void hex_cb(lv_event_t *e);
 
+/* ---------------- aviso de chamada (por cima de todas as paginas) ---------------- */
+static lv_obj_t *s_call_ov, *s_call_title, *s_call_num, *s_call_btn_lbl;
+
+static void reject_cb(lv_event_t *e)
+{
+    (void)e;
+    bt_link_cmd(5);
+}
+
+static void build_call_overlay(void)
+{
+    s_call_ov = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_call_ov);
+    lv_obj_set_size(s_call_ov, 800, 800);
+    lv_obj_set_pos(s_call_ov, 0, 0);
+    lv_obj_set_style_bg_color(s_call_ov, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_call_ov, LV_OPA_90, 0);
+    lv_obj_add_flag(s_call_ov, LV_OBJ_FLAG_CLICKABLE);       /* apanha toques, as paginas por baixo ficam quietas */
+    lv_obj_remove_flag(s_call_ov, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_call_ov, LV_OBJ_FLAG_HIDDEN);
+
+    s_call_title = mk_label(s_call_ov, "CHAMADA A RECEBER", &lv_font_montserrat_26, C_TEAL, 400, 250);
+    s_call_num   = mk_label(s_call_ov, "", &lv_font_montserrat_48, lv_color_white(), 400, 380);
+
+    lv_obj_t *b = lv_obj_create(s_call_ov);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, 340, 110);
+    lv_obj_set_pos(b, 230, 560);
+    lv_obj_set_style_radius(b, 55, 0);
+    lv_obj_set_style_bg_color(b, C_RED, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(b, C_GOLD, 0);
+    lv_obj_set_style_border_width(b, 4, 0);
+    lv_obj_set_style_opa(b, LV_OPA_60, LV_STATE_PRESSED);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(b, reject_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *l = lv_label_create(b);
+    s_call_btn_lbl = l;
+    lv_label_set_text(l, LV_SYMBOL_CLOSE "  Rejeitar");
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_color(l, lv_color_white(), 0);
+    lv_obj_center(l);
+}
+
+static void update_call_overlay(const bt_info_t *bi)
+{
+    if (bi->call == 0 || !bi->link_ok) {
+        lv_obj_add_flag(s_call_ov, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    const char *t = bi->call == 1 ? "CHAMADA A RECEBER" : (bi->call == 2 ? "EM CHAMADA" : "A MARCAR...");
+    lv_label_set_text(s_call_title, t);
+    lv_label_set_text(s_call_btn_lbl, bi->call == 1 ? LV_SYMBOL_CLOSE "  Rejeitar" : LV_SYMBOL_CLOSE "  Terminar");
+    lv_label_set_text(s_call_num, bi->number[0] ? bi->number : (bi->call == 1 ? "Numero desconhecido" : ""));
+    lv_obj_remove_flag(s_call_ov, LV_OBJ_FLAG_HIDDEN);
+}
+
 /* botao em favo, centrado em (cx,cy), com simbolo (texto LV_SYMBOL_*) */
 static lv_obj_t *mk_hex(lv_obj_t *parent, const lv_image_dsc_t *dsc, int cx, int cy,
                         const char *symbol, lv_color_t col, const lv_font_t *font, int id)
@@ -412,6 +470,7 @@ static void sim_cb(lv_timer_t *t)
     static int last_state = -1;
     bt_info_t bi;
     bt_link_get(&bi);
+    update_call_overlay(&bi);
     int state = !bi.link_ok ? 0 : (!bi.conn ? 1 : 2);
     if (bi.rev != last_rev || state != last_state) {
         const char *t = bi.title, *a = bi.artist;
@@ -466,6 +525,7 @@ void app_main(void)
     build_engine(s_page[3]);
     for (int i = 0; i < NPAGES; i++) make_swipeable(s_page[i]);
     show_page(0);
+    build_call_overlay();
 
     lv_timer_create(sim_cb, 100, NULL);
     lv_timer_create(swipe_poll, 15, NULL);

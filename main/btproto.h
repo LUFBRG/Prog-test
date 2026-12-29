@@ -12,5 +12,6 @@
 #define BT_T_META  0x02 /* attr(1=titulo 2=artista 3=album 4=duracao ms em texto) + texto */
 #define BT_T_STATE 0x03 /* conn(1) play(1: 0 parado 1 a tocar 2 pausa) rate(4 LE) ch(1) */
 #define BT_T_POS   0x04 /* posicao em ms (4 LE) */
+#define BT_T_CALL  0x05 /* estado(1: 0 nada 1 a tocar 2 em chamada 3 a marcar) 0(1) numero (texto) */
 /* P4 -> ESP32 */
-#define BT_T_CMD   0x10 /* 1 play, 2 pausa, 3 seguinte, 4 anterior */
+#define BT_T_CMD   0x10 /* 1 play, 2 pausa, 3 seguinte, 4 anterior, 5 rejeitar chamada, 6 atender */
